@@ -1,1 +1,337 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05070d">
+<title>AIR TOUCH AI</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #05070d;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  padding: 20px;
+}
+
+h1 {
+  color: #36d9ff;
+  letter-spacing: 3px;
+}
+
+#status {
+  color: #00e6a0;
+  margin: 15px;
+}
+
+.camera {
+  position: relative;
+  width: 100%;
+  max-width: 600px;
+  margin: auto;
+  background: #111827;
+  border: 2px solid #36d9ff;
+  border-radius: 15px;
+  overflow: hidden;
+}
+
+video {
+  width: 100%;
+  display: block;
+  transform: scaleX(-1);
+}
+
+canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+button {
+  background: #087cf5;
+  color: white;
+  border: 0;
+  padding: 14px 18px;
+  margin: 8px 4px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: bold;
+}
+
+button:disabled {
+  opacity: 0.4;
+}
+
+.panel {
+  max-width: 600px;
+  margin: 15px auto;
+  padding: 15px;
+  background: #111827;
+  border-radius: 12px;
+}
+
+.value {
+  color: #36d9ff;
+  font-size: 22px;
+  margin: 8px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>AIR TOUCH AI</h1>
+<p>AI Hand Gesture Control System</p>
+
+<div id="status">Ready to start</div>
+
+<div class="camera">
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="canvas"></canvas>
+</div>
+
+<div>
+  <button id="startButton">START CAMERA</button>
+  <button id="switchCamera" disabled>SWITCH CAMERA</button>
+  <button id="stopButton" disabled>STOP CAMERA</button>
+</div>
+
+<div class="panel">
+  <p>Hands detected</p>
+  <div class="value" id="hands">0 / 2</div>
+
+  <p>Detected gesture</p>
+  <div class="value" id="gesture">Waiting...</div>
+
+  <p>Hand distance / Zoom indicator</p>
+  <div class="value" id="zoom">100%</div>
+</div>
+
 <script type="module">
+import {
+  FilesetResolver,
+  GestureRecognizer
+} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const statusText = document.getElementById("status");
+const handsText = document.getElementById("hands");
+const gestureText = document.getElementById("gesture");
+const zoomText = document.getElementById("zoom");
+
+let stream = null;
+let facingMode = "user";
+let recognizer = null;
+let running = false;
+let animationId = null;
+let previousDistance = null;
+
+const connections = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[17,18],[18,19],[19,20],
+  [0,17]
+];
+
+async function loadAI() {
+  statusText.textContent = "Loading AI model...";
+
+  const vision = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+  );
+
+  recognizer = await GestureRecognizer.createFromOptions(
+    vision,
+    {
+      baseOptions: {
+        modelAssetPath:
+        "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
+        delegate: "GPU"
+      },
+      runningMode: "VIDEO",
+      numHands: 2,
+      minHandDetectionConfidence: 0.4,
+      minHandPresenceConfidence: 0.4,
+      minTrackingConfidence: 0.4
+    }
+  );
+}
+
+async function startCamera() {
+  try {
+    if (!recognizer) await loadAI();
+
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+    }
+
+    if (animationId) cancelAnimationFrame(animationId);
+
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: { ideal: facingMode },
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      }
+    });
+
+    video.srcObject = stream;
+    await video.play();
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    running = true;
+
+    document.getElementById("startButton").disabled = true;
+    document.getElementById("switchCamera").disabled = false;
+    document.getElementById("stopButton").disabled = false;
+
+    statusText.textContent =
+      facingMode === "user" ? "Front camera active" : "Rear camera active";
+
+    detectHands();
+
+  } catch (error) {
+    statusText.textContent = "Camera error: " + error.message;
+  }
+}
+
+async function switchCamera() {
+  facingMode = facingMode === "user" ? "environment" : "user";
+  await startCamera();
+}
+
+function stopCamera() {
+  running = false;
+
+  if (animationId) cancelAnimationFrame(animationId);
+
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop());
+    stream = null;
+  }
+
+  video.srcObject = null;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  document.getElementById("startButton").disabled = false;
+  document.getElementById("switchCamera").disabled = true;
+  document.getElementById("stopButton").disabled = true;
+
+  statusText.textContent = "Camera stopped";
+  handsText.textContent = "0 / 2";
+  gestureText.textContent = "Waiting...";
+}
+
+function drawHand(landmarks) {
+  ctx.strokeStyle = "#36d9ff";
+  ctx.lineWidth = 4;
+
+  connections.forEach(([a,b]) => {
+    ctx.beginPath();
+    ctx.moveTo(
+      landmarks[a].x * canvas.width,
+      landmarks[a].y * canvas.height
+    );
+    ctx.lineTo(
+      landmarks[b].x * canvas.width,
+      landmarks[b].y * canvas.height
+    );
+    ctx.stroke();
+  });
+
+  ctx.fillStyle = "#00ff9d";
+
+  landmarks.forEach(point => {
+    ctx.beginPath();
+    ctx.arc(
+      point.x * canvas.width,
+      point.y * canvas.height,
+      5, 0, Math.PI * 2
+    );
+    ctx.fill();
+  });
+}
+
+function detectHands() {
+  if (!running) return;
+
+  if (video.readyState >= 2) {
+    const result = recognizer.recognizeForVideo(
+      video,
+      performance.now()
+    );
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const detected = result.landmarks || [];
+
+    handsText.textContent = detected.length + " / 2";
+
+    detected.forEach(hand => drawHand(hand));
+
+    if (result.gestures && result.gestures.length) {
+      const names = result.gestures.map(
+        item => item[0]?.categoryName || "Unknown"
+      );
+
+      gestureText.textContent = names.join(" + ");
+    } else {
+      gestureText.textContent = "No gesture";
+    }
+
+    if (detected.length === 2) {
+      const a = detected[0][0];
+      const b = detected[1][0];
+
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+
+      const distance = Math.sqrt(dx * dx + dy * dy);
+
+      if (previousDistance === null) {
+        previousDistance = distance;
+      }
+
+      const percentage = Math.round(
+        100 * distance / previousDistance
+      );
+
+      zoomText.textContent = percentage + "%";
+    } else {
+      previousDistance = null;
+      zoomText.textContent = "100%";
+    }
+  }
+
+  animationId = requestAnimationFrame(detectHands);
+}
+
+document.getElementById("startButton")
+  .addEventListener("click", startCamera);
+
+document.getElementById("switchCamera")
+  .addEventListener("click", switchCamera);
+
+document.getElementById("stopButton")
+  .addEventListener("click", stopCamera);
+
+</script>
+</body>
+</html>
+
