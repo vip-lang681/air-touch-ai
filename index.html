@@ -1,3 +1,5 @@
-
-let facingMode = "user";
+async function switchCamera() {
+  facingMode = facingMode === "user" ? "environment" : "user";
+  await startCamera();
+}
     
