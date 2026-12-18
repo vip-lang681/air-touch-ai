@@ -1,1 +1,40 @@
-async function startCamera(){
+
+async function startCamera() {
+  try {
+    running = false;
+
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      stream = null;
+    }
+
+    if (!recognizer) await loadAI();
+
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: { ideal: facingMode },
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      }
+    });
+
+    video.srcObject = stream;
+    await video.play();
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    running = true;
+    lastTime = -1;
+    status.textContent =
+      facingMode === "user"
+        ? "FRONT CAMERA ACTIVE"
+        : "REAR CAMERA ACTIVE";
+
+    loop();
+  } catch (error) {
+    status.textContent = "Camera error: " + error.message;
+  }
+}
+
