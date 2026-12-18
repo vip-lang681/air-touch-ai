@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#000000" />
+  <title>AIR TOUCH AI</title>
+
+  <!-- MediaPipe Hands: the AI hand-tracking model (pinned version, loaded from a CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    :root {
+      --accent: rgb(0, 179, 255);
+      --accent-soft: rgba(0, 179, 255, 0.18);
+      --text: #e6f7ff;
+      --muted: #6f97b3;
+      --danger: #ff4d6d;
+      --panel: rgba(6, 14, 26, 0.78);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      background: radial-gradient(circle at 50% 0%, var(--accent-soft), transparent 55%), #000;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    /* Faint futuristic grid behind everything */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(var(--accent) 1px, transparent 1px),
+        linear-gradient(90deg, var(--accent) 1px, transparent 1px);
+      background-size: 42px 42px;
+      opacity: 0.08;
+    }
+
+    header {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 18px 6px;
+    }
+
+    .brand {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.24em;
+      color: var(--accent);
+      text-shadow: 0 0 12px var(--accent);
+    }
+
+    .brand span {
+      color: var(--text);
+      text-shadow: none;
+    }
+
+    .status {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      background: rgba(0, 0, 0, 0.6);
+    }
+
+    .status[data-state="ok"] {
+      box-shadow: 0 0 12px var(--accent-soft);
+    }
+
+    .status[data-state="error"] {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    /* Camera stage: a rounded, glowing 3:4 window */
+    .stage {
+      position: relative;
+      flex: 0 0 auto;
+      width: min(calc(100% - 40px), calc(46vh * 0.75));
+      aspect-ratio: 3 / 4;
+      margin: 6px auto 0;
+      border-radius: 26px;
+      overflow: hidden;
+      border: 1px solid var(--accent);
+      background: #02060c;
+      box-shadow: 0 0 30px var(--accent-soft), inset 0 0 40px rgba(0, 0, 0, 0.7);
+    }
+
+    .stage video,
+    .stage canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .stage video {
+      transform: scaleX(-1); /* mirror the picture, like a selfie */
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+
+    .stage.live video {
+      opacity: 1;
+    }
+
+    .stage canvas {
+      pointer-events: none;
+    }
+
+    .placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .orb {
+      width: 70px;
+      height: 70px;
+      margin: 0 auto 16px;
+      border-radius: 50%;
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 24px var(--accent), inset 0 0 18px var(--accent);
+      animation: pulse 2.4s ease-in-out infinite;
+    }
+
+    .stage.live .placeholder {
+      display: none;
+    }
+
+    .scanline {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      box-shadow: 0 0 14px var(--accent);
+      opacity: 0;
+      animation: scan 2.6s linear infinite;
+    }
+
+    .stage.live .scanline {
+      opacity: 0.9;
+    }
+
+    @keyframes scan {
+      from { top: 0; }
+      to { top: 100%; }
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 0.8; }
+      50% { transform: scale(1.12); opacity: 1; }
+    }
+
+    .hud {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      margin-top: 14px;
+      padding: 0 16px;
+      text-align: center;
+    }
+
+    .gesture-name {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-shadow: 0 0 18px var(--accent);
+    }
+
+    .gesture-hint {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .scenes {
+      flex: 0 0 auto;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 14px;
+      padding: 0 16px;
+    }
+
+    .scene {
+      padding: 12px 2px;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      background: var(--panel);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      transition: all 0.25s ease;
+    }
+
+    .scene.focused {
+      border-color: var(--accent);
+      color: var(--text);
+      box-shadow: 0 0 16px var(--accent-soft);
+    }
+
+    .scene.applied {
+      background: var(--accent-soft);
+      color: var(--text);
+    }
+
+    .log {
+      flex: 0 0 auto;
+      height: 54px;
+      margin: 12px 16px 0;
+      overflow: hidden;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 12px;
+      line-height: 18px;
+      color: var(--muted);
+    }
+
+    .guide {
+      flex: 0 0 auto;
+      margin: 0 16px;
+      font-size: 11px;
+      line-height: 1.5;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    .controls {
+      flex: 0 0 auto;
+      margin-top: auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 12px 16px 16px;
+    }
+
+    button {
+      font: inherit;
+      font-size: 16px;
+      font-weight: 700;
+      padding: 15px;
+      border-radius: 16px;
+      border: 1px solid var(--accent);
+      background: var(--accent-soft);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #001424;
+      box-shadow: 0 0 22px var(--accent);
+    }
+
+    button:disabled {
+      opacity: 0.35;
+      box-shadow: none;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">AIR<span> TOUCH AI</span></div>
+    <div class="status" id="status" data-state="idle">OFFLINE</div>
+  </header>
+
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="canvas"></canvas>
+    <div class="scanline"></div>
+    <div class="placeholder">
+      <div>
+        <div class="orb"></div>
+        Tap <strong>Start Camera</strong> below.<br />
+        Safari will ask for permission.
+      </div>
+    </div>
+  </div>
+
+  <section class="hud">
+    <div class="gesture-name" id="gestureName">NO HAND</div>
+    <div class="gesture-hint" id="gestureHint">Show your hand to the camera</div>
+  </section>
+
+  <section class="scenes" id="scenes"></section>
+
+  <div class="log" id="log"></div>
+
+  <p class="guide">✋ Palm = ready &nbsp;·&nbsp; ✊ Fist = cancel &nbsp;·&nbsp; 👍 Thumbs up = apply &nbsp;·&nbsp; Swipe = move</p>
+
+  <section class="controls">
+    <button class="primary" id="startBtn">Start Camera</button>
+    <button id="stopBtn" disabled>Stop</button>
+  </section>
+
+  <script>
+  (() => {
+    'use strict';
+
+    // ---------- Page elements ----------
+    const stage = document.getElementById('stage');
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+    const gestureNameEl = document.getElementById('gestureName');
+    const gestureHintEl = document.getElementById('gestureHint');
+    const scenesEl = document.getElementById('scenes');
+    const logEl = document.getElementById('log');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+
+    // ---------- Demo scenes that gestures control (inside this page only) ----------
+    const SCENES = [
+      { name: 'CALM', rgb: '0, 179, 255' },
+      { name: 'FOCUS', rgb: '139, 92, 255' },
+      { name: 'ENERGY', rgb: '0, 255, 198' },
+      { name: 'NIGHT', rgb: '255, 61, 154' }
+    ];
+    let focusIndex = 0;
+    let appliedIndex = 0;
+
+    // Pairs of hand points that get connected by lines when drawing the hand
+    const BONES = [
+      [0, 1], [1, 2], [2, 3], [3, 4],
+      [0, 5], [5, 6], [6, 7], [7, 8],
+      [5, 9], [9, 10], [10, 11], [11, 12],
+      [9, 13], [13, 14], [14, 15], [15, 16],
+      [13, 17], [17, 18], [18, 19], [19, 20],
+      [0, 17]
+    ];
+
+    let stream = null;
+    let hands = null;
+    let running = false;
+    let busy = false;
+
+    // ---------- Small UI helpers ----------
+    function setStatus(text, state) {
+      statusEl.textContent = text;
+      statusEl.dataset.state = state;
+    }
+
+    function log(message) {
+      const line = document.createElement('div');
+      line.textContent = '› ' + message;
+      logEl.prepend(line);
+      while (logEl.children.length > 3) logEl.lastChild.remove();
+    }
+
+    function setAccent(index) {
+      const { rgb } = SCENES[index];
+      document.documentElement.style.setProperty('--accent', `rgb(${rgb})`);
+      document.documentElement.style.setProperty('--accent-soft', `rgba(${rgb}, 0.18)`);
+    }
+
+    function renderScenes() {
+      scenesEl.innerHTML = '';
+      SCENES.forEach((scene, i) => {
+        const el = document.createElement('div');
+        el.className = 'scene';
+        if (i === focusIndex) el.classList.add('focused');
+        if (i === appliedIndex) el.classList.add('applied');
+        el.textContent = scene.name;
+        scenesEl.appendChild(el);
+      });
+    }
+
+    function applyScene(index) {
+      appliedIndex = index;
+      setAccent(index);
+      renderScenes();
+      log('Applied scene: ' + SCENES[index].name);
+    }
+
+    function moveFocus(step) {
+      focusIndex = (focusIndex + step + SCENES.length) % SCENES.length;
+      renderScenes();
+      log('Focus: ' + SCENES[focusIndex].name);
+    }
+
+    // ---------- Camera (this is where iPhone asks for permission) ----------
+    async function startCamera() {
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setStatus('NOT SUPPORTED', 'error');
+        log('Open this page as https:// in Safari.');
+        return;
+      }
+      if (typeof Hands === 'undefined') {
+        setStatus('MODEL FAILED', 'error');
+        log('AI model did not load. Check your internet and reload.');
+        return;
+      }
+
+      startBtn.disabled = true;
+      setStatus('ASK PERMISSION', 'busy');
+      log('Requesting camera. Tap Allow.');
+
+      try {
+        // This call is what makes iPhone show the camera permission popup
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+
+        video.muted = true;
+        video.srcObject = stream;
+        if (video.readyState < 1) {
+          await new Promise(resolve => video.addEventListener('loadedmetadata', resolve, { once: true }));
+        }
+        await video.play();
+
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        if (!hands) await createHands();
+
+        running = true;
+        stage.classList.add('live');
+        stopBtn.disabled = false;
+        setStatus('TRACKING', 'ok');
+        log('Camera on. Show your hand.');
+        requestAnimationFrame(loop);
+      } catch (err) {
+        console.error(err);
+        explainError(err);
+        if (stream) {
+          stream.getTracks().forEach(track => track.stop());
+          stream = null;
+        }
+        startBtn.disabled = false;
+      }
+    }
+
+    function explainError(err) {
+      if (err.name === 'NotAllowedError' || err.name === 'SecurityError') {
+        setStatus('NO PERMISSION', 'error');
+        log('Camera blocked. Allow Safari camera access in iPhone Settings, then reload.');
+      } else if (err.name === 'NotFoundError' || err.name === 'OverconstrainedError') {
+        setStatus('NO CAMERA', 'error');
+        log('No front camera was found on this device.');
+      } else if (err.name === 'NotReadableError') {
+        setStatus('CAMERA BUSY', 'error');
+        log('Another app is using the camera. Close it and try again.');
+      } else {
+        setStatus('ERROR', 'error');
+        log(err.message || 'Something went wrong.');
+      }
+    }
+
+    function stopCamera() {
+      running = false;
+      if (stream) stream.getTracks().forEach(track => track.stop());
+      stream = null;
+      video.srcObject = null;
+      stage.classList.remove('live');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      gestureNameEl.textContent = 'NO HAND';
+      gestureHintEl.textContent = 'Camera is off';
+      setStatus('OFFLINE', 'idle');
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      log('Camera stopped.');
+    }
+
+    // ---------- AI model ----------
+    async function createHands() {
+      setStatus('LOADING AI', 'busy');
+      log('Loading hand-tracking model (first time only)...');
+      hands = new Hands({
+        locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+      });
+      hands.setOptions({
+        maxNumHands: 1,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.6,
+        minTrackingConfidence: 0.5
+      });
+      hands.onResults(onResults);
+      if (typeof hands.initialize === 'function') await hands.initialize();
+    }
+
+    // ---------- Frame loop: send each camera frame to the AI ----------
+    async function loop() {
+      if (!running) return;
+      if (!busy && video.readyState >= 2) {
+        busy = true;
+        try {
+          await hands.send({ image: video });
+        } catch (err) {
+          console.error(err);
+        }
+        busy = false;
+      }
+      requestAnimationFrame(loop);
+    }
+
+    // ---------- Results from the AI ----------
+    function onResults(results) {
+      if (!running) return;
+
+      if (canvas.width !== video.videoWidth) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+      }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const hand = results.multiHandLandmarks && results.multiHandLandmarks[0];
+      if (!hand) {
+        swipeHistory = [];
+        stabilize('none');
+        return;
+      }
+
+      drawHand(hand);
+
+      const swipe = detectSwipe(palmX(hand), performance.now());
+      if (swipe === 'left') moveFocus(1);
+      if (swipe === 'right') moveFocus(-1);
+
+      stabilize(classify(hand));
+    }
+
+    // Draws the hand skeleton on the canvas, mirrored to match the picture on screen
+    function drawHand(lm) {
+      const color = `rgb(${SCENES[appliedIndex].rgb})`;
+      const toCanvas = p => ({ x: (1 - p.x) * canvas.width, y: p.y * canvas.height });
+
+      ctx.strokeStyle = color;
+      ctx.fillStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 14;
+
+      ctx.beginPath();
+      BONES.forEach(([a, b]) => {
+        const p1 = toCanvas(lm[a]);
+        const p2 = toCanvas(lm[b]);
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+      });
+      ctx.stroke();
+
+      lm.forEach(p => {
+        const q = toCanvas(p);
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.shadowBlur = 0;
+    }
+
+    // ---------- Gesture recognition (simple geometry on the 21 hand points) ----------
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+    // A finger counts as "up" when its tip is clearly farther from the wrist than its middle joint
+    function fingerUp(lm, tip, joint) {
+      return dist(lm[tip], lm[0]) > dist(lm[joint], lm[0]) * 1.1;
+    }
+
+    function classify(lm) {
+      const fingersUp = [
+        fingerUp(lm, 8, 6),   // index
+        fingerUp(lm, 12, 10), // middle
+        fingerUp(lm, 16, 14), // ring
+        fingerUp(lm, 20, 18)  // pinky
+      ].filter(Boolean).length;
+
+      if (fingersUp === 4) return 'palm';
+
+      if (fingersUp === 0) {
+        const thumbOut = dist(lm[4], lm[0]) > dist(lm[3], lm[0]) * 1.1;
+        const thumbPointsUp = lm[4].y < lm[5].y - 0.03; // y gets bigger going down the screen
+        if (thumbOut && thumbPointsUp) return 'thumbs';
+        return 'fist';
+      }
+
+      return 'hand'; // a hand is visible, but not a gesture we act on
+    }
+
+    // ---------- Swipe detection (the palm moving fast left or right) ----------
+    let swipeHistory = [];
+    let swipeCooldownUntil = 0;
+
+    function palmX(lm) {
+      const ids = [0, 5, 9, 13, 17]; // wrist and knuckles
+      const avg = ids.reduce((sum, i) => sum + lm[i].x, 0) / ids.length;
+      return 1 - avg; // mirror so left and right match what you see on screen
+    }
+
+    function detectSwipe(x, now) {
+      swipeHistory.push({ x, t: now });
+      swipeHistory = swipeHistory.filter(p => now - p.t <= 450);
+      if (now < swipeCooldownUntil || swipeHistory.length < 3) return null;
+
+      const dx = x - swipeHistory[0].x;
+      if (Math.abs(dx) > 0.2) {
+        swipeCooldownUntil = now + 900;
+        swipeHistory = [];
+        return dx > 0 ? 'right' : 'left';
+      }
+      return null;
+    }
+
+    // ---------- Act only when a gesture is held steady for a few frames ----------
+    const HINTS = {
+      palm: ['OPEN PALM', 'Palm = ready. Swipe to move.'],
+      fist: ['CLOSED FIST', 'Fist = cancel'],
+      thumbs: ['THUMBS UP', 'Thumbs up = apply scene'],
+      hand: ['HAND DETECTED', 'Hold a palm, fist, or thumbs up'],
+      none: ['NO HAND', 'Show your hand to the camera']
+    };
+    let candidate = 'none';
+    let candidateFrames = 0;
+    let confirmed = 'none';
+
+    function stabilize(gesture) {
+      if (gesture === candidate) {
+        candidateFrames++;
+      } else {
+        candidate = gesture;
+        candidateFrames = 1;
+      }
+
+      const [name, hint] = HINTS[candidate];
+      gestureNameEl.textContent = name;
+      gestureHintEl.textContent = hint;
+
+      if (candidateFrames >= 4 && candidate !== confirmed) {
+        confirmed = candidate;
+        act(confirmed);
+      }
+    }
+
+    function act(gesture) {
+      if (gesture === 'palm') {
+        log('Palm ready. Swipe left or right to move.');
+      } else if (gesture === 'fist') {
+        focusIndex = appliedIndex;
+        renderScenes();
+        log('Cancelled. Focus reset.');
+      } else if (gesture === 'thumbs') {
+        applyScene(focusIndex);
+      }
+    }
+
+    // ---------- Buttons and page events ----------
+    startBtn.addEventListener('click', startCamera);
+    stopBtn.addEventListener('click', stopCamera);
+
+    // iPhone stops the camera when you leave Safari, so stop cleanly too
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && running) {
+        stopCamera();
+        log('Paused because the page went to the background.');
+      }
+    });
+
+    // ---------- Start-up ----------
+    setAccent(appliedIndex);
+    renderScenes();
+    log('Ready. Tap Start Camera.');
+  })();
+  </script>
+</body>
+</html>
