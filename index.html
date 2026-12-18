@@ -5,18 +5,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#05070d">
-<title>AIR TOUCH AI</title>
+<title>AIR TOUCH AI V4</title>
 
 <style>
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
+  padding: 20px;
   background: #05070d;
   color: white;
   font-family: Arial, sans-serif;
   text-align: center;
-  padding: 20px;
 }
 
 h1 {
@@ -43,7 +43,14 @@ h1 {
 video {
   width: 100%;
   display: block;
+}
+
+.camera.front video {
   transform: scaleX(-1);
+}
+
+.camera.low-light video {
+  filter: brightness(1.8) contrast(1.4) saturate(.7);
 }
 
 canvas {
@@ -59,15 +66,15 @@ button {
   background: #087cf5;
   color: white;
   border: 0;
-  padding: 14px 18px;
-  margin: 8px 4px;
+  padding: 14px 15px;
+  margin: 7px 3px;
   border-radius: 10px;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: bold;
 }
 
 button:disabled {
-  opacity: 0.4;
+  opacity: .4;
 }
 
 .panel {
@@ -89,11 +96,11 @@ button:disabled {
 <body>
 
 <h1>AIR TOUCH AI</h1>
-<p>AI Hand Gesture Control System</p>
+<p>AI HAND GESTURE CONTROL SYSTEM</p>
 
 <div id="status">Ready to start</div>
 
-<div class="camera">
+<div class="camera front" id="cameraBox">
   <video id="video" autoplay playsinline muted></video>
   <canvas id="canvas"></canvas>
 </div>
@@ -102,6 +109,7 @@ button:disabled {
   <button id="startButton">START CAMERA</button>
   <button id="switchCamera" disabled>SWITCH CAMERA</button>
   <button id="stopButton" disabled>STOP CAMERA</button>
+  <button id="nightVision" disabled>NIGHT VISION: OFF</button>
 </div>
 
 <div class="panel">
@@ -111,11 +119,15 @@ button:disabled {
   <p>Detected gesture</p>
   <div class="value" id="gesture">Waiting...</div>
 
-  <p>Hand distance / Zoom indicator</p>
+  <p>Zoom indicator</p>
   <div class="value" id="zoom">100%</div>
+
+  <p>Camera mode</p>
+  <div class="value" id="cameraMode">Front</div>
 </div>
 
 <script type="module">
+
 import {
   FilesetResolver,
   GestureRecognizer
@@ -125,25 +137,30 @@ const video = document.getElementById("video");
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 
+const cameraBox = document.getElementById("cameraBox");
 const statusText = document.getElementById("status");
+
 const handsText = document.getElementById("hands");
 const gestureText = document.getElementById("gesture");
 const zoomText = document.getElementById("zoom");
+const cameraMode = document.getElementById("cameraMode");
 
 let stream = null;
 let facingMode = "user";
 let recognizer = null;
 let running = false;
 let animationId = null;
+let nightVisionOn = false;
 let previousDistance = null;
+let lastVideoTime = -1;
 
 const connections = [
-  [0,1],[1,2],[2,3],[3,4],
-  [0,5],[5,6],[6,7],[7,8],
-  [5,9],[9,10],[10,11],[11,12],
-  [9,13],[13,14],[14,15],[15,16],
-  [13,17],[17,18],[18,19],[19,20],
-  [0,17]
+ [0,1],[1,2],[2,3],[3,4],
+ [0,5],[5,6],[6,7],[7,8],
+ [5,9],[9,10],[10,11],[11,12],
+ [9,13],[13,14],[14,15],[15,16],
+ [13,17],[17,18],[18,19],[19,20],
+ [0,17]
 ];
 
 async function loadAI() {
@@ -172,13 +189,19 @@ async function loadAI() {
 
 async function startCamera() {
   try {
+    running = false;
+
+    if (animationId) {
+      cancelAnimationFrame(animationId);
+      animationId = null;
+    }
+
     if (!recognizer) await loadAI();
 
     if (stream) {
       stream.getTracks().forEach(track => track.stop());
+      stream = null;
     }
-
-    if (animationId) cancelAnimationFrame(animationId);
 
     stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
@@ -196,30 +219,46 @@ async function startCamera() {
     canvas.height = video.videoHeight;
 
     running = true;
+    previousDistance = null;
+    lastVideoTime = -1;
+
+    cameraBox.classList.toggle("front", facingMode === "user");
 
     document.getElementById("startButton").disabled = true;
     document.getElementById("switchCamera").disabled = false;
     document.getElementById("stopButton").disabled = false;
+    document.getElementById("nightVision").disabled = false;
+
+    cameraMode.textContent =
+      facingMode === "user" ? "Front" : "Rear";
 
     statusText.textContent =
-      facingMode === "user" ? "Front camera active" : "Rear camera active";
+      facingMode === "user"
+      ? "Front camera active"
+      : "Rear camera active";
 
     detectHands();
 
   } catch (error) {
-    statusText.textContent = "Camera error: " + error.message;
+    statusText.textContent = "Error: " + error.message;
+    running = false;
   }
 }
 
 async function switchCamera() {
-  facingMode = facingMode === "user" ? "environment" : "user";
+  facingMode =
+    facingMode === "user" ? "environment" : "user";
+
   await startCamera();
 }
 
 function stopCamera() {
   running = false;
 
-  if (animationId) cancelAnimationFrame(animationId);
+  if (animationId) {
+    cancelAnimationFrame(animationId);
+    animationId = null;
+  }
 
   if (stream) {
     stream.getTracks().forEach(track => track.stop());
@@ -232,10 +271,25 @@ function stopCamera() {
   document.getElementById("startButton").disabled = false;
   document.getElementById("switchCamera").disabled = true;
   document.getElementById("stopButton").disabled = true;
+  document.getElementById("nightVision").disabled = true;
 
-  statusText.textContent = "Camera stopped";
   handsText.textContent = "0 / 2";
   gestureText.textContent = "Waiting...";
+  zoomText.textContent = "100%";
+  cameraMode.textContent = "Stopped";
+
+  statusText.textContent = "Camera stopped";
+}
+
+function toggleNightVision() {
+  nightVisionOn = !nightVisionOn;
+
+  cameraBox.classList.toggle("low-light", nightVisionOn);
+
+  document.getElementById("nightVision").textContent =
+    nightVisionOn
+    ? "NIGHT VISION: ON"
+    : "NIGHT VISION: OFF";
 }
 
 function drawHand(landmarks) {
@@ -271,7 +325,12 @@ function drawHand(landmarks) {
 function detectHands() {
   if (!running) return;
 
-  if (video.readyState >= 2) {
+  if (
+    video.readyState >= 2 &&
+    video.currentTime !== lastVideoTime
+  ) {
+    lastVideoTime = video.currentTime;
+
     const result = recognizer.recognizeForVideo(
       video,
       performance.now()
@@ -286,11 +345,9 @@ function detectHands() {
     detected.forEach(hand => drawHand(hand));
 
     if (result.gestures && result.gestures.length) {
-      const names = result.gestures.map(
+      gestureText.textContent = result.gestures.map(
         item => item[0]?.categoryName || "Unknown"
-      );
-
-      gestureText.textContent = names.join(" + ");
+      ).join(" + ");
     } else {
       gestureText.textContent = "No gesture";
     }
@@ -302,7 +359,7 @@ function detectHands() {
       const dx = a.x - b.x;
       const dy = a.y - b.y;
 
-      const distance = Math.sqrt(dx * dx + dy * dy);
+      const distance = Math.sqrt(dx*dx + dy*dy);
 
       if (previousDistance === null) {
         previousDistance = distance;
@@ -313,6 +370,7 @@ function detectHands() {
       );
 
       zoomText.textContent = percentage + "%";
+
     } else {
       previousDistance = null;
       zoomText.textContent = "100%";
@@ -323,15 +381,20 @@ function detectHands() {
 }
 
 document.getElementById("startButton")
-  .addEventListener("click", startCamera);
+.addEventListener("click", startCamera);
 
 document.getElementById("switchCamera")
-  .addEventListener("click", switchCamera);
+.addEventListener("click", switchCamera);
 
 document.getElementById("stopButton")
-  .addEventListener("click", stopCamera);
+.addEventListener("click", stopCamera);
+
+document.getElementById("nightVision")
+.addEventListener("click", toggleNightVision);
 
 </script>
 </body>
 </html>
+
+
 
