@@ -3,398 +3,391 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#05070d">
-<title>AIR TOUCH AI V4</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<title>AIR TOUCH AI - X-Ray Viewer</title>
 
 <style>
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
-  padding: 20px;
-  background: #05070d;
-  color: white;
+  background: #030812;
+  color: #eaf7ff;
   font-family: Arial, sans-serif;
+}
+
+header {
+  padding: 20px 12px;
   text-align: center;
+  background: #071525;
+  border-bottom: 1px solid #124b65;
 }
 
 h1 {
-  color: #36d9ff;
+  color: #39dfff;
+  font-size: 23px;
   letter-spacing: 3px;
+  margin: 0;
 }
 
-#status {
-  color: #00e6a0;
-  margin: 15px;
+header p {
+  color: #7cacc3;
+  font-size: 11px;
 }
 
-.camera {
-  position: relative;
-  width: 100%;
-  max-width: 600px;
+.container {
+  max-width: 750px;
   margin: auto;
-  background: #111827;
-  border: 2px solid #36d9ff;
-  border-radius: 15px;
+  padding: 15px;
+}
+
+.status {
+  color: #39dfff;
+  font-size: 12px;
+  margin: 12px 0;
+}
+
+.viewer {
+  height: 65vh;
+  min-height: 350px;
+  max-height: 700px;
+  background: #000;
+  border: 1px solid #17617e;
+  border-radius: 12px;
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
 }
 
-video {
-  width: 100%;
-  display: block;
+#xrayImage {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transform-origin: center;
+  transition: filter .2s;
+  user-select: none;
 }
 
-.camera.front video {
-  transform: scaleX(-1);
+.placeholder {
+  text-align: center;
+  color: #5c8298;
+  padding: 20px;
 }
 
-.camera.low-light video {
-  filter: brightness(1.8) contrast(1.4) saturate(.7);
+.controls {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+  margin-top: 15px;
 }
 
-canvas {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-button {
-  background: #087cf5;
-  color: white;
-  border: 0;
-  padding: 14px 15px;
-  margin: 7px 3px;
-  border-radius: 10px;
-  font-size: 14px;
+button, .upload {
+  padding: 13px 5px;
+  background: #09263a;
+  border: 1px solid #147da0;
+  border-radius: 8px;
+  color: #42dfff;
+  font-size: 12px;
   font-weight: bold;
+  cursor: pointer;
+  text-align: center;
 }
 
-button:disabled {
-  opacity: .4;
+button:active, .upload:active {
+  background: #12516c;
+}
+
+.upload {
+  display: block;
+  margin-top: 12px;
+  padding: 15px;
+}
+
+input[type=file] {
+  display: none;
 }
 
 .panel {
-  max-width: 600px;
-  margin: 15px auto;
+  margin-top: 18px;
   padding: 15px;
-  background: #111827;
-  border-radius: 12px;
+  background: #081725;
+  border: 1px solid #12465f;
+  border-radius: 10px;
 }
 
-.value {
-  color: #36d9ff;
-  font-size: 22px;
-  margin: 8px;
+label {
+  display: block;
+  font-size: 12px;
+  margin: 15px 0 7px;
+  color: #8edcf1;
+}
+
+input[type=range] {
+  width: 100%;
+  accent-color: #28d9ff;
+}
+
+.note {
+  font-size: 11px;
+  color: #91aaba;
+  line-height: 1.6;
+  margin-top: 18px;
+}
+
+footer {
+  text-align: center;
+  padding: 20px;
+  color: #4e839a;
+  font-size: 11px;
 }
 </style>
 </head>
 
 <body>
 
-<h1>AIR TOUCH AI</h1>
-<p>AI HAND GESTURE CONTROL SYSTEM</p>
+<header>
+  <h1>AIR TOUCH AI</h1>
+  <p>MEDICAL X-RAY IMAGE VIEWER</p>
+</header>
 
-<div id="status">Ready to start</div>
+<main class="container">
 
-<div class="camera front" id="cameraBox">
-  <video id="video" autoplay playsinline muted></video>
-  <canvas id="canvas"></canvas>
-</div>
+  <div class="status" id="status">
+    SYSTEM READY ●
+  </div>
 
-<div>
-  <button id="startButton">START CAMERA</button>
-  <button id="switchCamera" disabled>SWITCH CAMERA</button>
-  <button id="stopButton" disabled>STOP CAMERA</button>
-  <button id="nightVision" disabled>NIGHT VISION: OFF</button>
-</div>
+  <div class="viewer" id="viewer">
 
-<div class="panel">
-  <p>Hands detected</p>
-  <div class="value" id="hands">0 / 2</div>
+    <div class="placeholder" id="placeholder">
+      <h2>MEDICAL SCANNER</h2>
+      <p>Upload an X-ray image to begin</p>
+    </div>
 
-  <p>Detected gesture</p>
-  <div class="value" id="gesture">Waiting...</div>
+    <img id="xrayImage" alt="Medical X-ray reference"
+         style="display:none">
 
-  <p>Zoom indicator</p>
-  <div class="value" id="zoom">100%</div>
+  </div>
 
-  <p>Camera mode</p>
-  <div class="value" id="cameraMode">Front</div>
-</div>
+  <label class="upload">
+    + UPLOAD MEDICAL X-RAY
+    <input type="file" id="fileInput"
+           accept="image/*">
+  </label>
 
-<script type="module">
+  <div class="controls">
 
-import {
-  FilesetResolver,
-  GestureRecognizer
-} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+    <button id="zoomIn">ZOOM +</button>
+    <button id="zoomOut">ZOOM -</button>
+    <button id="rotate">ROTATE</button>
 
-const video = document.getElementById("video");
-const canvas = document.getElementById("canvas");
-const ctx = canvas.getContext("2d");
+    <button id="reset">RESET</button>
+    <button id="invert">INVERT</button>
+    <button id="fullscreen">FULL SCREEN</button>
 
-const cameraBox = document.getElementById("cameraBox");
+    <button id="fit">FIT IMAGE</button>
+    <button id="sample">SAMPLE IMAGE</button>
+    <button id="clear">CLEAR IMAGE</button>
+
+  </div>
+
+  <div class="panel">
+
+    <h3>IMAGE ADJUSTMENT</h3>
+
+    <label>Brightness</label>
+    <input type="range" id="brightness"
+           min="50" max="200" value="100">
+
+    <label>Contrast</label>
+    <input type="range" id="contrast"
+           min="50" max="250" value="100">
+
+  </div>
+
+  <div class="note">
+    EDUCATIONAL VIEWER ONLY.
+
+    Reference images and uploaded radiographs are
+    for viewing and learning. This application does
+    not produce X-rays, detect fractures, or provide
+    medical diagnoses.
+  </div>
+
+</main>
+
+<footer>
+  AIR TOUCH AI | MEDICAL VIEWER
+</footer>
+
+<script>
+
+const image = document.getElementById("xrayImage");
+const placeholder = document.getElementById("placeholder");
 const statusText = document.getElementById("status");
+const fileInput = document.getElementById("fileInput");
 
-const handsText = document.getElementById("hands");
-const gestureText = document.getElementById("gesture");
-const zoomText = document.getElementById("zoom");
-const cameraMode = document.getElementById("cameraMode");
+let zoom = 1;
+let rotation = 0;
+let inverted = false;
+let currentURL = null;
 
-let stream = null;
-let facingMode = "user";
-let recognizer = null;
-let running = false;
-let animationId = null;
-let nightVisionOn = false;
-let previousDistance = null;
-let lastVideoTime = -1;
+function updateImage() {
 
-const connections = [
- [0,1],[1,2],[2,3],[3,4],
- [0,5],[5,6],[6,7],[7,8],
- [5,9],[9,10],[10,11],[11,12],
- [9,13],[13,14],[14,15],[15,16],
- [13,17],[17,18],[18,19],[19,20],
- [0,17]
-];
+  const brightness =
+    document.getElementById("brightness").value;
 
-async function loadAI() {
-  statusText.textContent = "Loading AI model...";
+  const contrast =
+    document.getElementById("contrast").value;
 
-  const vision = await FilesetResolver.forVisionTasks(
-    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-  );
+  image.style.transform =
+    `scale(${zoom}) rotate(${rotation}deg)`;
 
-  recognizer = await GestureRecognizer.createFromOptions(
-    vision,
-    {
-      baseOptions: {
-        modelAssetPath:
-        "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
-        delegate: "GPU"
-      },
-      runningMode: "VIDEO",
-      numHands: 2,
-      minHandDetectionConfidence: 0.4,
-      minHandPresenceConfidence: 0.4,
-      minTrackingConfidence: 0.4
-    }
-  );
+  image.style.filter =
+    `brightness(${brightness}%) contrast(${contrast}%) invert(${inverted ? 1 : 0})`;
+
 }
 
-async function startCamera() {
+function showImage(url, message) {
+
+  if (currentURL) {
+    URL.revokeObjectURL(currentURL);
+    currentURL = null;
+  }
+
+  image.src = url;
+  image.style.display = "block";
+  placeholder.style.display = "none";
+
+  zoom = 1;
+  rotation = 0;
+  inverted = false;
+
+  document.getElementById("brightness").value = 100;
+  document.getElementById("contrast").value = 100;
+
+  updateImage();
+
+  statusText.textContent = message;
+}
+
+fileInput.addEventListener("change", function(event) {
+
+  const file = event.target.files[0];
+
+  if (!file) return;
+
+  if (!file.type.startsWith("image/")) {
+    alert("Please select an image file.");
+    return;
+  }
+
+  const url = URL.createObjectURL(file);
+
+  currentURL = url;
+
+  showImage(url, "IMAGE LOADED ●");
+
+  currentURL = url;
+
+});
+
+document.getElementById("zoomIn").onclick = function() {
+  zoom = Math.min(zoom + 0.2, 5);
+  updateImage();
+};
+
+document.getElementById("zoomOut").onclick = function() {
+  zoom = Math.max(zoom - 0.2, 0.3);
+  updateImage();
+};
+
+document.getElementById("rotate").onclick = function() {
+  rotation = (rotation + 90) % 360;
+  updateImage();
+};
+
+document.getElementById("invert").onclick = function() {
+  inverted = !inverted;
+  updateImage();
+};
+
+document.getElementById("brightness").oninput = updateImage;
+document.getElementById("contrast").oninput = updateImage;
+
+document.getElementById("reset").onclick = function() {
+
+  zoom = 1;
+  rotation = 0;
+  inverted = false;
+
+  document.getElementById("brightness").value = 100;
+  document.getElementById("contrast").value = 100;
+
+  updateImage();
+};
+
+document.getElementById("fit").onclick = function() {
+  zoom = 1;
+  rotation = 0;
+  updateImage();
+};
+
+document.getElementById("clear").onclick = function() {
+
+  if (currentURL) {
+    URL.revokeObjectURL(currentURL);
+    currentURL = null;
+  }
+
+  image.removeAttribute("src");
+  image.style.display = "none";
+  placeholder.style.display = "block";
+
+  fileInput.value = "";
+
+  statusText.textContent = "SYSTEM READY ●";
+};
+
+document.getElementById("fullscreen").onclick = async function() {
+
+  const viewer = document.getElementById("viewer");
+
   try {
-    running = false;
-
-    if (animationId) {
-      cancelAnimationFrame(animationId);
-      animationId = null;
+    if (!document.fullscreenElement) {
+      await viewer.requestFullscreen();
+    } else {
+      await document.exitFullscreen();
     }
-
-    if (!recognizer) await loadAI();
-
-    if (stream) {
-      stream.getTracks().forEach(track => track.stop());
-      stream = null;
-    }
-
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: {
-        facingMode: { ideal: facingMode },
-        width: { ideal: 1280 },
-        height: { ideal: 720 }
-      }
-    });
-
-    video.srcObject = stream;
-    await video.play();
-
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-
-    running = true;
-    previousDistance = null;
-    lastVideoTime = -1;
-
-    cameraBox.classList.toggle("front", facingMode === "user");
-
-    document.getElementById("startButton").disabled = true;
-    document.getElementById("switchCamera").disabled = false;
-    document.getElementById("stopButton").disabled = false;
-    document.getElementById("nightVision").disabled = false;
-
-    cameraMode.textContent =
-      facingMode === "user" ? "Front" : "Rear";
-
-    statusText.textContent =
-      facingMode === "user"
-      ? "Front camera active"
-      : "Rear camera active";
-
-    detectHands();
-
   } catch (error) {
-    statusText.textContent = "Error: " + error.message;
-    running = false;
-  }
-}
-
-async function switchCamera() {
-  facingMode =
-    facingMode === "user" ? "environment" : "user";
-
-  await startCamera();
-}
-
-function stopCamera() {
-  running = false;
-
-  if (animationId) {
-    cancelAnimationFrame(animationId);
-    animationId = null;
+    alert("Full screen is not supported here.");
   }
 
-  if (stream) {
-    stream.getTracks().forEach(track => track.stop());
-    stream = null;
-  }
+};
 
-  video.srcObject = null;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+// Educational radiographic skeleton reference
+document.getElementById("sample").onclick = function() {
 
-  document.getElementById("startButton").disabled = false;
-  document.getElementById("switchCamera").disabled = true;
-  document.getElementById("stopButton").disabled = true;
-  document.getElementById("nightVision").disabled = true;
+  const sampleURL =
+    "https://commons.wikimedia.org/wiki/Special:FilePath/The_Radiographic_Skeleton%2C_extracted_from_Fundamentals_of_X-ray%3B_physics_and_technique_%281944%29.png";
 
-  handsText.textContent = "0 / 2";
-  gestureText.textContent = "Waiting...";
-  zoomText.textContent = "100%";
-  cameraMode.textContent = "Stopped";
+  showImage(sampleURL, "SAMPLE REFERENCE LOADING ●");
 
-  statusText.textContent = "Camera stopped";
-}
+  image.onload = function() {
+    statusText.textContent = "REFERENCE IMAGE LOADED ●";
+  };
 
-function toggleNightVision() {
-  nightVisionOn = !nightVisionOn;
+  image.onerror = function() {
+    statusText.textContent = "SAMPLE UNAVAILABLE - UPLOAD AN IMAGE";
+  };
 
-  cameraBox.classList.toggle("low-light", nightVisionOn);
-
-  document.getElementById("nightVision").textContent =
-    nightVisionOn
-    ? "NIGHT VISION: ON"
-    : "NIGHT VISION: OFF";
-}
-
-function drawHand(landmarks) {
-  ctx.strokeStyle = "#36d9ff";
-  ctx.lineWidth = 4;
-
-  connections.forEach(([a,b]) => {
-    ctx.beginPath();
-    ctx.moveTo(
-      landmarks[a].x * canvas.width,
-      landmarks[a].y * canvas.height
-    );
-    ctx.lineTo(
-      landmarks[b].x * canvas.width,
-      landmarks[b].y * canvas.height
-    );
-    ctx.stroke();
-  });
-
-  ctx.fillStyle = "#00ff9d";
-
-  landmarks.forEach(point => {
-    ctx.beginPath();
-    ctx.arc(
-      point.x * canvas.width,
-      point.y * canvas.height,
-      5, 0, Math.PI * 2
-    );
-    ctx.fill();
-  });
-}
-
-function detectHands() {
-  if (!running) return;
-
-  if (
-    video.readyState >= 2 &&
-    video.currentTime !== lastVideoTime
-  ) {
-    lastVideoTime = video.currentTime;
-
-    const result = recognizer.recognizeForVideo(
-      video,
-      performance.now()
-    );
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    const detected = result.landmarks || [];
-
-    handsText.textContent = detected.length + " / 2";
-
-    detected.forEach(hand => drawHand(hand));
-
-    if (result.gestures && result.gestures.length) {
-      gestureText.textContent = result.gestures.map(
-        item => item[0]?.categoryName || "Unknown"
-      ).join(" + ");
-    } else {
-      gestureText.textContent = "No gesture";
-    }
-
-    if (detected.length === 2) {
-      const a = detected[0][0];
-      const b = detected[1][0];
-
-      const dx = a.x - b.x;
-      const dy = a.y - b.y;
-
-      const distance = Math.sqrt(dx*dx + dy*dy);
-
-      if (previousDistance === null) {
-        previousDistance = distance;
-      }
-
-      const percentage = Math.round(
-        100 * distance / previousDistance
-      );
-
-      zoomText.textContent = percentage + "%";
-
-    } else {
-      previousDistance = null;
-      zoomText.textContent = "100%";
-    }
-  }
-
-  animationId = requestAnimationFrame(detectHands);
-}
-
-document.getElementById("startButton")
-.addEventListener("click", startCamera);
-
-document.getElementById("switchCamera")
-.addEventListener("click", switchCamera);
-
-document.getElementById("stopButton")
-.addEventListener("click", stopCamera);
-
-document.getElementById("nightVision")
-.addEventListener("click", toggleNightVision);
+};
 
 </script>
+
 </body>
 </html>
-
-
-
